@@ -65,6 +65,8 @@
 	#toast.show{opacity:1}
 	.off{opacity:.45}
 	.hide{display:none}
+	nav button{position:relative}
+	.dot::after{content:"";position:absolute;top:7px;left:calc(50% + 9px);width:9px;height:9px;border-radius:50%;background:#ff3b30}
 </style>
 </head>
 <body>
@@ -127,9 +129,16 @@
 
 	<section class="tab" id="tMehr">
 		<div class="card">
+			<p class="lbl">Firmware</p>
+			<div class="pr">
+				<div style="flex:1;min-width:0"><div id="uV">–</div><div class="sub" id="uS">Suche nach Updates…</div></div>
+				<button id="uB" class="act hide" onclick="doUpdate()">Aktualisieren</button>
+			</div>
+		</div>
+		<div class="card">
 			<a class="lnk" href="settings">Einstellungen <span>›</span></a>
 			<a class="lnk" href="./?classic">Klassische Ansicht (alle Funktionen) <span>›</span></a>
-			<a class="lnk" href="update">Firmware aktualisieren <span>›</span></a>
+			<a class="lnk" href="update">Firmware von Hand hochladen <span>›</span></a>
 		</div>
 		<div class="card">
 			<p class="lbl">Gerät</p>
@@ -197,8 +206,52 @@
 		d.querySelectorAll("#nl button").forEach(b => b.classList.toggle("act", (b._m == 0 && rem < 0) || (b._m > 0 && rem > 0 && s.nl.dur == b._m)));
 		d.body.style.setProperty("--acc", (sg && sg.fx == 0 && c && (c[0]+c[1]+c[2]) > 60 && (c[0]+c[1]+c[2]) < 700) ? rgb(c) : "#00ae42");
 	}
+	let upd = null, updChecked = false, updBusy = false;
+	function buildNo(v) { let m = /-e(\d+)$/.exec(v || ""); return m ? +m[1] : 0; }
+	async function checkUpdate() {
+		if (!inf || updChecked) return;
+		updChecked = true;
+		let set = (t) => gId("uS").textContent = t;
+		if (!inf.repo || inf.repo == "unknown") { set("Keine Update-Quelle hinterlegt"); return; }
+		let [o, r] = inf.repo.split("/");
+		try {
+			let j = await (await fetch(`https://${o.toLowerCase()}.github.io/${r}/version.json`, {cache:"no-store"})).json();
+			let f = j.files && j.files[inf.release];
+			if (!f) { set("Kein Update für " + inf.release + " vorhanden"); return; }
+			if (j.build > buildNo(inf.ver)) {
+				upd = {ver:j.ver, url:`https://${o.toLowerCase()}.github.io/${r}/${f}`, name:f};
+				set("Neue Version " + j.ver + " verfügbar");
+				gId("uB").classList.remove("hide");
+				d.querySelector("[data-t=tMehr]").classList.add("dot");
+			} else set("Auf dem neuesten Stand");
+		} catch (e) { set("Update-Prüfung nicht möglich (kein Internet?)"); }
+	}
+	async function doUpdate() {
+		if (!upd || updBusy) return;
+		if (!confirm("Version " + upd.ver + " jetzt installieren? Das Licht ist kurz aus.")) return;
+		updBusy = true;
+		let b = gId("uB"), set = (t) => gId("uS").textContent = t;
+		b.classList.add("hide");
+		try {
+			set("Lade herunter…");
+			let r = await fetch(upd.url, {cache:"no-store"});
+			if (!r.ok) throw "Download " + r.status;
+			let blob = await r.blob(), fd = new FormData();
+			fd.append("update", blob, upd.name);
+			set("Installiere " + Math.round(blob.size / 1024) + " KB… nicht schließen");
+			let u = await fetch("update", {method:"POST", body:fd});
+			let txt = await u.text();
+			if (!u.ok || /fail|denied|mismatch/i.test(txt)) throw (txt.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140) || u.status);
+			set("Installiert – Gerät startet neu…");
+			let old = inf.ver, tries = 0;
+			let w = async () => { tries++; let j = await api("json/info"); if (j && j.ver != old) { toast("Aktualisiert auf " + j.ver); setTimeout(() => location.reload(), 800); } else if (tries < 40) setTimeout(w, 3000); else set("Bitte Seite neu laden"); };
+			setTimeout(w, 8000);
+		} catch (e) { set("Update fehlgeschlagen: " + e); b.classList.remove("hide"); updBusy = false; }
+	}
 	function drawInfo() {
 		if (!inf) return;
+		gId("uV").textContent = "Version " + inf.ver;
+		checkUpdate();
 		gId("name").textContent = inf.name || "WLED";
 		d.title = inf.name || "WLED";
 		let up = inf.uptime || 0, h = Math.floor(up / 3600);

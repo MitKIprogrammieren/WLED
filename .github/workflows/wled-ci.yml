@@ -2,8 +2,8 @@ name: WLED CI
 
 on:
   push:
-    branches:
-      - '*'
+    branches-ignore:
+      - einfach   # wird von einfach.yml gebaut
   pull_request:
 
 jobs:

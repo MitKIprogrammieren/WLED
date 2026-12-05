@@ -1,0 +1,164 @@
+name: Einfach – bauen und veröffentlichen
+
+# Baut die Firmware mit der vereinfachten Oberfläche, legt ein GitHub-Release an
+# und stellt die Dateien plus version.json auf GitHub Pages bereit.
+# Der Update-Knopf in der Oberfläche holt sich von dort die neueste Version.
+# Einmal pro Woche wird geprüft, ob es eine neue offizielle WLED-Version gibt;
+# wenn ja, wird sie in den Branch "einfach" übernommen und neu gebaut.
+
+on:
+  push:
+    branches: [einfach]
+    paths-ignore: ['**.md']
+  schedule:
+    - cron: '17 3 * * 1'   # montags 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: einfach
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  sync:
+    name: Neue WLED-Version übernehmen
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.m.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: einfach
+          fetch-depth: 0
+      - id: m
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "MitKIprogrammieren"
+          git config user.email "MitKIprogrammieren@users.noreply.github.com"
+          cur=$(cat .einfach/upstream)
+          new=$(git ls-remote --tags --refs https://github.com/wled/WLED | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "Basis: $cur – neueste WLED-Version: $new"
+          if [ -z "$new" ] || [ "$(printf '%s\n%s\n' "$cur" "$new" | sort -V | tail -1)" = "$cur" ]; then
+            echo "Nichts zu tun."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags https://github.com/wled/WLED "refs/tags/$new:refs/tags/$new"
+          git merge --no-commit --no-ff "$new" || true
+          # eigene Workflows behalten (GITHUB_TOKEN darf Workflows nicht ändern)
+          git restore --source=HEAD --staged --worktree -- .github
+          if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+            echo "::error::Konflikte beim Übernehmen von $new – bitte von Hand lösen:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          echo "$new" > .einfach/upstream
+          git add .einfach/upstream
+          git commit -m "WLED $new übernommen"
+          git push origin einfach
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  envs:
+    name: Umgebungen
+    needs: sync
+    if: github.event_name != 'schedule' || needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.e.outputs.list }}
+      version: ${{ steps.e.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: einfach
+      - id: e
+        run: |
+          echo 'list=["nodemcuv2","esp8266_2m","esp32dev","esp32dev_8M","esp32_wrover","esp32c3dev","esp32s3dev_8MB_opi","esp32s3dev_16MB_opi","esp32s3_4M_qspi","lolin_s2_mini"]' >> "$GITHUB_OUTPUT"
+          echo "version=$(sed 's/^v//' .einfach/upstream)-e${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Bauen
+    needs: envs
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(needs.envs.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: einfach
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Version setzen
+        run: |
+          npm ci
+          node -e "const f='package.json',p=require('./'+f);p.version='${{ needs.envs.outputs.version }}';require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\n')"
+          sed -i -r -e "s/define VERSION .+/define VERSION $(date +%y%m%d0)/" wled00/wled.h
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/.cache
+            ~/.buildcache
+          key: pio-einfach-${{ matrix.environment }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-einfach-${{ matrix.environment }}-
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - run: pio run -e ${{ matrix.environment }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.environment }}
+          path: build_output/release/*.bin
+          if-no-files-found: error
+
+  publish:
+    name: Veröffentlichen
+    needs: [envs, build]
+    if: always() && needs.envs.result == 'success' && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          path: site
+          merge-multiple: true
+      - name: version.json erstellen
+        run: |
+          cd site
+          ls -la
+          ver='${{ needs.envs.outputs.version }}'
+          python3 - "$ver" <<'PY'
+          import json, os, sys
+          ver = sys.argv[1]
+          pre = f"WLED_{ver}_"
+          files = {f[len(pre):-4]: f for f in sorted(os.listdir('.')) if f.startswith(pre) and f.endswith('.bin')}
+          json.dump({"ver": ver, "build": int(ver.rsplit('-e', 1)[1]), "files": files}, open('version.json', 'w'), indent=1)
+          print(json.dumps(files, indent=1))
+          PY
+      - name: GitHub-Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver='${{ needs.envs.outputs.version }}'
+          gh release create "v$ver" site/*.bin --repo "${{ github.repository }}" --target einfach \
+            --title "WLED einfach $ver" --notes "Automatisch gebaut aus dem Branch einfach."
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
