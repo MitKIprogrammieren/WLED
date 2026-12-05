@@ -4,6 +4,7 @@
   #include "ota_update.h"  
 #endif
 #include "html_ui.h"
+#include "html_simple.h"
 #include "html_settings.h"
 #include "html_other.h"
 #include "js_iro.h"
@@ -612,7 +613,10 @@ void initServer()
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
     if (captivePortal(request)) return;
     if (!showWelcomePage || request->hasArg(F("sliders"))) {
-      handleStaticContent(request, F("/index.htm"), 200, FPSTR(CONTENT_TYPE_HTML), PAGE_index, PAGE_index_length);
+      if (request->hasArg(F("classic"))) // klassische Oberflaeche mit allen Funktionen
+        handleStaticContent(request, F("/index.htm"), 200, FPSTR(CONTENT_TYPE_HTML), PAGE_index, PAGE_index_length);
+      else // neue, vereinfachte Oberflaeche
+        handleStaticContent(request, F("/simple.htm"), 200, FPSTR(CONTENT_TYPE_HTML), PAGE_simple, PAGE_simple_length);
     } else {
       serveSettings(request);
     }

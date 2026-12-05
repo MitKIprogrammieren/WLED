@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="favicon.ico">
+<title>WLED</title>
+<style>
+	:root{--bg:#f4f5f7;--card:#fff;--tx:#16181c;--tx2:#6b7079;--ln:#e3e5e9;--fill:#eef0f3;--acc:#00ae42;--accTx:#fff;--on:#00ae42;--r:14px}
+	@media (prefers-color-scheme:dark){:root{--bg:#111214;--card:#1c1e22;--tx:#eceef1;--tx2:#8d929b;--ln:#2b2e34;--fill:#25282d}}
+	*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+	html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:16px}
+	body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+	main{max-width:560px;margin:0 auto;padding:16px}
+	header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+	h1{font-size:22px;font-weight:600;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+	.sub{font-size:13px;color:var(--tx2);margin:0}
+	.card{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+	.lbl{font-size:13px;color:var(--tx2);margin:0 0 8px}
+	button{font:inherit;color:inherit;background:var(--fill);border:1px solid transparent;border-radius:10px;padding:10px 12px;cursor:pointer}
+	button:active{transform:scale(.97)}
+	#pw{width:54px;height:54px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;padding:0}
+	#pw svg{width:26px;height:26px}
+	#pw.on{background:var(--on);color:#fff}
+	#strip{height:12px;border-radius:7px;margin:0 0 14px;background:var(--fill);transition:background .3s,opacity .3s}
+	.row{display:flex;align-items:center;gap:12px}
+	.val{min-width:44px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+	input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:30px;background:transparent;margin:0}
+	input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--fill)}
+	input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--fill)}
+	input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--acc);margin-top:-9px;border:3px solid var(--card)}
+	input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--acc);border:3px solid var(--card)}
+	.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+	.sw button{aspect-ratio:1;border-radius:50%;padding:0;border:3px solid var(--card);box-shadow:0 0 0 1px var(--ln)}
+	.sw button.sel{box-shadow:0 0 0 2px var(--tx)}
+	.sw label{aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--fill);cursor:pointer;position:relative;font-size:22px;color:var(--tx2)}
+	.sw input[type=color]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+	.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+	.grid button,.list button{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+	button.act{background:var(--acc);color:var(--accTx)}
+	.list{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+	.list button,.list .pr{flex:none}
+	.list button{background:transparent;border-bottom:1px solid var(--ln);border-radius:0;padding:12px 4px}
+	.list button.act{background:var(--fill);color:var(--tx);border-radius:10px;font-weight:600}
+	input[type=search],input[type=text],select{width:100%;font:inherit;color:var(--tx);background:var(--fill);border:1px solid transparent;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+	.pr{display:flex;gap:8px;align-items:center}
+	.pr button:first-child{flex:1;text-align:left}
+	.del{background:transparent;color:var(--tx2);padding:10px}
+	a.lnk{display:flex;justify-content:space-between;align-items:center;padding:13px 2px;color:var(--tx);text-decoration:none;border-bottom:1px solid var(--ln)}
+	a.lnk:last-child{border-bottom:0}
+	a.lnk span{color:var(--tx2)}
+	.info{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+	.info dt{color:var(--tx2)}
+	.info dd{margin:0;text-align:right}
+	nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--ln);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+	nav button{flex:1;max-width:140px;background:transparent;border-radius:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:var(--tx2);padding:9px 0 10px}
+	nav button.act{color:var(--acc);background:transparent}
+	nav svg{width:24px;height:24px}
+	.nlg button{padding:10px 2px}
+	.tab{display:none}
+	.tab.show{display:block}
+	#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
+	#toast.show{opacity:1}
+	.off{opacity:.45}
+	.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+	<header>
+		<div style="min-width:0">
+			<p class="sub" id="conn">Verbinde…</p>
+			<h1 id="name">WLED</h1>
+		</div>
+		<button id="pw" aria-label="Ein/Aus" onclick="togglePower()">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+		</button>
+	</header>
+	<div id="strip"></div>
+	<div class="card">
+		<div class="row">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--tx2)"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+			<input type="range" id="bri" min="1" max="255" step="1" value="128" aria-label="Helligkeit" oninput="briInput()" onchange="briSend()">
+			<span class="val" id="briV">50 %</span>
+		</div>
+	</div>
+
+	<section class="tab show" id="tLicht">
+		<div class="card">
+			<p class="lbl">Farbe</p>
+			<div class="sw" id="sw"></div>
+		</div>
+		<div class="card">
+			<p class="lbl">Lieblingseffekte</p>
+			<div class="grid" id="fav"></div>
+		</div>
+		<div class="card">
+			<p class="lbl">Ausschalten in</p>
+			<div class="grid nlg" style="grid-template-columns:repeat(4,1fr)" id="nl"></div>
+		</div>
+	</section>
+
+	<section class="tab" id="tEffekte">
+		<div class="card" id="fxCtl">
+			<p class="lbl">Tempo</p>
+			<div class="row"><input type="range" id="sx" min="0" max="255" step="1" aria-label="Tempo" onchange="segSend({sx:+this.value})"></div>
+			<p class="lbl" style="margin-top:8px">Stärke</p>
+			<div class="row"><input type="range" id="ix" min="0" max="255" step="1" aria-label="Stärke" onchange="segSend({ix:+this.value})"></div>
+			<p class="lbl" style="margin-top:8px">Farbverlauf</p>
+			<select id="pal" onchange="segSend({pal:+this.value})"></select>
+		</div>
+		<div class="card">
+			<input type="search" id="fxQ" placeholder="Effekt suchen" oninput="drawFx()">
+			<div class="list" id="fxL"><p class="sub">Lädt…</p></div>
+		</div>
+	</section>
+
+	<section class="tab" id="tSzenen">
+		<div class="card">
+			<p class="lbl">Gespeicherte Szenen</p>
+			<div class="list" id="psL"><p class="sub">Lädt…</p></div>
+		</div>
+		<div class="card">
+			<p class="lbl">Aktuelles Licht als Szene speichern</p>
+			<input type="text" id="psN" placeholder="Abends gemütlich" maxlength="32">
+			<button class="act" style="width:100%" onclick="savePs()">Speichern</button>
+		</div>
+	</section>
+
+	<section class="tab" id="tMehr">
+		<div class="card">
+			<a class="lnk" href="settings">Einstellungen <span>›</span></a>
+			<a class="lnk" href="./?classic">Klassische Ansicht (alle Funktionen) <span>›</span></a>
+			<a class="lnk" href="update">Firmware aktualisieren <span>›</span></a>
+		</div>
+		<div class="card">
+			<p class="lbl">Gerät</p>
+			<dl class="info" id="info"></dl>
+		</div>
+	</section>
+</main>
+
+<nav id="nav">
+	<button class="act" data-t="tLicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.9V16h5v-.2c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3z"/></svg>Licht</button>
+	<button data-t="tEffekte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>Effekte</button>
+	<button data-t="tSzenen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Szenen</button>
+	<button data-t="tMehr"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Mehr</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+	const d = document, gId = (i) => d.getElementById(i);
+	const COLS = [[255,147,41],[255,214,170],[255,255,255],[255,0,0],[255,80,0],[255,200,0],[0,255,40],[0,200,255],[0,40,255],[140,0,255],[255,0,140]];
+	const FAVS = ["Solid","Breathe","Rainbow","Colorloop","Running","Fire 2012","Twinkle","Candle","Chase","Fireworks"];
+	const NL = [[15,"15 min"],[30,"30 min"],[60,"1 Std"],[0,"Aus"]];
+	let s = null, inf = null, fx = [], pal = [], ps = {}, ws = null, briBusy = false, wsOk = false;
+
+	function toast(t) { let e = gId("toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 1600); }
+	function seg() { return s && s.seg ? (s.seg.find(x => x.id == s.mainseg) || s.seg[0]) : null; }
+	function rgb(c) { return c ? `rgb(${c[0]},${c[1]},${c[2]})` : "transparent"; }
+
+	async function api(path, body) {
+		try {
+			let r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+			if (!r.ok) throw r.status;
+			return await r.json();
+		} catch (e) { gId("conn").textContent = "Keine Verbindung"; return null; }
+	}
+	async function send(obj) {
+		obj.v = true;
+		let r = await api("json/state", obj);
+		if (r) { s = r; draw(); }
+	}
+	function segSend(o) { send({seg:o}); }
+	function togglePower() { send({on:"t"}); }
+	function briInput() { briBusy = true; gId("briV").textContent = Math.round(gId("bri").value / 2.55) + " %"; }
+	function briSend() { briBusy = false; send({bri:+gId("bri").value, on:true}); }
+
+	function draw() {
+		if (!s) return;
+		let sg = seg(), c = sg && sg.col ? sg.col[0] : null;
+		gId("pw").classList.toggle("on", s.on);
+		let st = gId("strip");
+		if (sg && sg.fx > 0) st.style.background = "linear-gradient(90deg,#ff3b30,#ff9500,#ffcc00,#34c759,#00c7be,#007aff,#af52de,#ff2d55)";
+		else st.style.background = rgb(c);
+		st.style.opacity = s.on ? 0.35 + s.bri / 392 : 0.15;
+		if (!briBusy) { gId("bri").value = s.bri; gId("briV").textContent = Math.round(s.bri / 2.55) + " %"; }
+		d.querySelectorAll("#sw button").forEach(b => b.classList.toggle("sel", !!c && sg.fx == 0 && b._c.every((v,i) => v == c[i])));
+		if (sg) {
+			gId("sx").value = sg.sx; gId("ix").value = sg.ix;
+			if (pal.length) gId("pal").value = sg.pal;
+			d.querySelectorAll("[data-fx]").forEach(b => b.classList.toggle("act", +b.dataset.fx == sg.fx));
+		}
+		d.querySelectorAll("[data-ps]").forEach(b => b.classList.toggle("act", +b.dataset.ps == s.ps));
+		let rem = s.nl && s.nl.on ? s.nl.rem : -1;
+		d.querySelectorAll("#nl button").forEach(b => b.classList.toggle("act", (b._m == 0 && rem < 0) || (b._m > 0 && rem > 0 && s.nl.dur == b._m)));
+		d.body.style.setProperty("--acc", (sg && sg.fx == 0 && c && (c[0]+c[1]+c[2]) > 60 && (c[0]+c[1]+c[2]) < 700) ? rgb(c) : "#00ae42");
+	}
+	function drawInfo() {
+		if (!inf) return;
+		gId("name").textContent = inf.name || "WLED";
+		d.title = inf.name || "WLED";
+		let up = inf.uptime || 0, h = Math.floor(up / 3600);
+		let rows = [["Version", inf.ver], ["IP-Adresse", inf.ip], ["LEDs", inf.leds ? inf.leds.count : "–"], ["Leistung", inf.leds && inf.leds.pwr ? inf.leds.pwr + " mA" : "–"], ["WLAN", inf.wifi ? inf.wifi.signal + " %" : "–"], ["Läuft seit", h >= 24 ? Math.floor(h / 24) + " Tg " + (h % 24) + " Std" : h + " Std " + Math.floor(up % 3600 / 60) + " min"], ["Chip", inf.arch]];
+		let dl = gId("info"); dl.textContent = "";
+		rows.forEach(r => { let a = d.createElement("dt"), b = d.createElement("dd"); a.textContent = r[0]; b.textContent = r[1] == null ? "–" : r[1]; dl.append(a, b); });
+	}
+
+	function buildStatic() {
+		let sw = gId("sw");
+		COLS.forEach(c => { let b = d.createElement("button"); b._c = c; b.style.background = rgb(c); b.setAttribute("aria-label", "Farbe"); b.onclick = () => send({on:true, seg:{fx:0, col:[c]}}); sw.append(b); });
+		let l = d.createElement("label"); l.innerHTML = "+<input type='color' aria-label='Eigene Farbe'>"; sw.append(l);
+		l.querySelector("input").onchange = (e) => { let h = e.target.value; send({on:true, seg:{fx:0, col:[[parseInt(h.substr(1,2),16), parseInt(h.substr(3,2),16), parseInt(h.substr(5,2),16)]]}}); };
+		NL.forEach(n => { let b = d.createElement("button"); b._m = n[0]; b.textContent = n[1]; b.style.textAlign = "center"; b.onclick = () => { send(n[0] ? {nl:{on:true, dur:n[0], mode:1}} : {nl:{on:false}}); toast(n[0] ? "Schaltet in " + n[1] + " aus" : "Timer aus"); }; gId("nl").append(b); });
+		d.querySelectorAll("#nav button").forEach(b => b.onclick = () => showTab(b.dataset.t));
+	}
+	function showTab(t) {
+		d.querySelectorAll(".tab").forEach(x => x.classList.toggle("show", x.id == t));
+		d.querySelectorAll("#nav button").forEach(x => x.classList.toggle("act", x.dataset.t == t));
+		if (t == "tEffekte" && !fx.length) loadFx();
+		if (t == "tSzenen") loadPs();
+		if (t == "tMehr") drawInfo();
+		scrollTo(0, 0);
+	}
+
+	function fxBtn(i) { let b = d.createElement("button"); b.dataset.fx = i; b.textContent = fx[i]; b.onclick = () => send({on:true, seg:{fx:i}}); return b; }
+	async function loadFx() {
+		let e = await api("json/eff"); if (!e) return;
+		fx = e;
+		let p = await api("json/pal");
+		if (p) { pal = p; let sel = gId("pal"); sel.textContent = ""; p.forEach((n,i) => { let o = d.createElement("option"); o.value = i; o.textContent = n; sel.append(o); }); }
+		drawFx(); drawFav(); draw();
+	}
+	function drawFav() {
+		let f = gId("fav"); f.textContent = "";
+		FAVS.forEach(n => { let i = fx.indexOf(n); if (i >= 0) f.append(fxBtn(i)); });
+	}
+	function drawFx() {
+		let q = gId("fxQ").value.toLowerCase(), l = gId("fxL"); l.textContent = "";
+		fx.map((n,i) => [n,i]).filter(x => x[0] && x[0] != "RSVD" && x[0] != "-" && x[0].toLowerCase().includes(q)).sort((a,b) => a[0].localeCompare(b[0])).forEach(x => l.append(fxBtn(x[1])));
+		draw();
+	}
+
+	async function loadPs() {
+		let p = await api("presets.json"); if (!p) return;
+		ps = p;
+		let l = gId("psL"); l.textContent = "";
+		let ids = Object.keys(p).filter(k => +k > 0 && p[k] && p[k].n !== undefined).sort((a,b) => p[a].n.localeCompare(p[b].n));
+		if (!ids.length) { let e = d.createElement("p"); e.className = "sub"; e.textContent = "Noch keine Szenen gespeichert."; l.append(e); }
+		ids.forEach(k => {
+			let r = d.createElement("div"), b = d.createElement("button"), x = d.createElement("button");
+			r.className = "pr"; b.dataset.ps = k; b.textContent = p[k].n || ("Szene " + k);
+			b.onclick = () => send({ps:+k});
+			x.className = "del"; x.textContent = "✕"; x.setAttribute("aria-label", "Löschen");
+			x.onclick = async () => { if (!confirm("„" + b.textContent + "“ löschen?")) return; await api("json/state", {pdel:+k}); setTimeout(loadPs, 600); toast("Gelöscht"); };
+			r.append(b, x); l.append(r);
+		});
+		draw();
+	}
+	async function savePs() {
+		let n = gId("psN").value.trim();
+		if (!n) { gId("psN").focus(); toast("Bitte einen Namen eingeben"); return; }
+		let id = 1; while (ps[id] && id < 250) id++;
+		await api("json/state", {psave:id, n:n, ib:true, sb:true});
+		gId("psN").value = ""; toast("Gespeichert"); setTimeout(loadPs, 800);
+	}
+
+	function connectWs() {
+		try {
+			let u = location.href.split("?")[0].replace(/^http/, "ws").replace(/[^/]*$/, "") + "ws";
+			ws = new WebSocket(u);
+			ws.onopen = () => { wsOk = true; gId("conn").textContent = "Verbunden"; };
+			ws.onmessage = (e) => { try { let j = JSON.parse(e.data); if (j.state) { s = j.state; draw(); } if (j.info) { inf = j.info; drawInfo(); } } catch (x) {} };
+			ws.onclose = () => { wsOk = false; setTimeout(connectWs, 3000); };
+		} catch (e) {}
+	}
+	async function poll() {
+		if (!wsOk) { let r = await api("json/si"); if (r) { s = r.state; inf = r.info; gId("conn").textContent = "Verbunden"; draw(); drawInfo(); } }
+		setTimeout(poll, wsOk ? 15000 : 5000);
+	}
+
+	buildStatic();
+	poll();
+	connectWs();
+	loadFx();
+</script>
+</body>
+</html>
