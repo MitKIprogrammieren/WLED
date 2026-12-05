@@ -108,13 +108,9 @@
 			<div class="row"><input type="range" id="sx" min="0" max="255" step="1" aria-label="Tempo" onchange="segSend({sx:+this.value})"></div>
 			<p class="lbl" style="margin-top:8px">Stärke</p>
 			<div class="row"><input type="range" id="ix" min="0" max="255" step="1" aria-label="Stärke" onchange="segSend({ix:+this.value})"></div>
-			<p class="lbl" style="margin-top:8px">Farbverlauf</p>
-			<select id="pal" onchange="segSend({pal:+this.value})"></select>
 		</div>
-		<div class="card">
-			<input type="search" id="fxQ" placeholder="Effekt suchen" oninput="drawFx()">
-			<div class="list" id="fxL"><p class="sub">Lädt…</p></div>
-		</div>
+		<div id="fxG"></div>
+		<a class="lnk sub" style="justify-content:center;border:0" href="./?classic#Effects">Alle Effekte in der klassischen Ansicht</a>
 	</section>
 
 	<section class="tab" id="tSzenen">
@@ -153,9 +149,13 @@
 <script>
 	const d = document, gId = (i) => d.getElementById(i);
 	const COLS = [[255,147,41],[255,214,170],[255,255,255],[255,0,0],[255,80,0],[255,200,0],[0,255,40],[0,200,255],[0,40,255],[140,0,255],[255,0,140]];
-	const FAVS = ["Solid","Breathe","Rainbow","Colorloop","Running","Fire 2012","Twinkle","Candle","Chase","Fireworks"];
+	const FXG = [["Ruhig",[["Solid","Einfarbig"],["Breathe","Atmen"],["Candle","Kerze"],["Twinkle","Funkeln"],["Aurora","Polarlicht"]]],
+		["Bunt",[["Rainbow","Regenbogen"],["Colorloop","Farbwechsel"],["Pride 2015","Farbfluss"],["Colorwaves","Farbwellen"],["Lake","See"]]],
+		["Lebhaft",[["Running","Lauflicht"],["Chase","Jagd"],["Meteor","Meteor"],["Fire 2012","Feuer"],["Fireworks","Feuerwerk"]]]];
+	const FAVS = ["Solid","Breathe","Candle","Rainbow","Fire 2012","Twinkle"];
+	const DE = {}; FXG.forEach(g => g[1].forEach(x => DE[x[0]] = x[1]));
 	const NL = [[15,"15 min"],[30,"30 min"],[60,"1 Std"],[0,"Aus"]];
-	let s = null, inf = null, fx = [], pal = [], ps = {}, ws = null, briBusy = false, wsOk = false;
+	let s = null, inf = null, fx = [], ps = {}, ws = null, briBusy = false, wsOk = false;
 
 	function toast(t) { let e = gId("toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 1600); }
 	function seg() { return s && s.seg ? (s.seg.find(x => x.id == s.mainseg) || s.seg[0]) : null; }
@@ -190,7 +190,6 @@
 		d.querySelectorAll("#sw button").forEach(b => b.classList.toggle("sel", !!c && sg.fx == 0 && b._c.every((v,i) => v == c[i])));
 		if (sg) {
 			gId("sx").value = sg.sx; gId("ix").value = sg.ix;
-			if (pal.length) gId("pal").value = sg.pal;
 			d.querySelectorAll("[data-fx]").forEach(b => b.classList.toggle("act", +b.dataset.fx == sg.fx));
 		}
 		d.querySelectorAll("[data-ps]").forEach(b => b.classList.toggle("act", +b.dataset.ps == s.ps));
@@ -225,12 +224,10 @@
 		scrollTo(0, 0);
 	}
 
-	function fxBtn(i) { let b = d.createElement("button"); b.dataset.fx = i; b.textContent = fx[i]; b.onclick = () => send({on:true, seg:{fx:i}}); return b; }
+	function fxBtn(i) { let b = d.createElement("button"); b.dataset.fx = i; b.textContent = DE[fx[i]] || fx[i]; b.onclick = () => send({on:true, seg:{fx:i}}); return b; }
 	async function loadFx() {
 		let e = await api("json/eff"); if (!e) return;
 		fx = e;
-		let p = await api("json/pal");
-		if (p) { pal = p; let sel = gId("pal"); sel.textContent = ""; p.forEach((n,i) => { let o = d.createElement("option"); o.value = i; o.textContent = n; sel.append(o); }); }
 		drawFx(); drawFav(); draw();
 	}
 	function drawFav() {
@@ -238,9 +235,13 @@
 		FAVS.forEach(n => { let i = fx.indexOf(n); if (i >= 0) f.append(fxBtn(i)); });
 	}
 	function drawFx() {
-		let q = gId("fxQ").value.toLowerCase(), l = gId("fxL"); l.textContent = "";
-		fx.map((n,i) => [n,i]).filter(x => x[0] && x[0] != "RSVD" && x[0] != "-" && x[0].toLowerCase().includes(q)).sort((a,b) => a[0].localeCompare(b[0])).forEach(x => l.append(fxBtn(x[1])));
-		draw();
+		let w = gId("fxG"); w.textContent = "";
+		FXG.forEach(g => {
+			let c = d.createElement("div"), h = d.createElement("p"), gr = d.createElement("div");
+			c.className = "card"; h.className = "lbl"; h.textContent = g[0]; gr.className = "grid";
+			g[1].forEach(x => { let i = fx.indexOf(x[0]); if (i >= 0) gr.append(fxBtn(i)); });
+			c.append(h, gr); w.append(c);
+		});
 	}
 
 	async function loadPs() {
